@@ -139,19 +139,20 @@ def build_rag_index(file_path: str, session_id: str, model_id: str | None = None
     return rag_indexes[session_id][model_id]
 
 
-def query_rag(
+def retrieve_documents(
     session_id: str,
     query: str,
     model_id: str | None = None,
-) -> dict[str, Any]:
-    """QUERYING stage: answer a question using the session's document.
+) -> list[Any]:
+    """Retrieve the session's top-k LlamaIndex nodes for a query.
 
     Args:
         session_id: Unique session identifier
         query: The user's question
         model_id: LLM model (uses default if None)
 
-    Returns {"answer": str, "sources": [{"page": int, "section": str}]}.
+    Returns the nodes returned by the session-scoped LlamaIndex retriever.
+    Raises SessionNotIndexedError when the session has no indexed nodes.
     """
     model_id = model_id or get_default_model()
     _configure_llamaindex()
@@ -165,9 +166,9 @@ def query_rag(
         index = VectorStoreIndex.from_vector_store(_vector_store())
         cached = (_retriever_for(index, session_id), _synthesizer_for(model_id))
         rag_indexes.setdefault(session_id, {})[model_id] = cached
-    retriever, synthesizer = cached
+    retriever, _ = cached
 
-    # 1. Retrieve top-k nodes for this session (the empty check doubles as
+    # Retrieve top-k nodes for this session (the empty check doubles as
     #    the SessionNotIndexedError guard before any LLM call is spent).
     #    Safe conflation of "not indexed" with "no hits": the pgvector query
     #    is a plain WHERE + LIMIT top-k with no similarity threshold, so an
@@ -179,7 +180,27 @@ def query_rag(
             f"No document indexed for session {session_id}"
         )
 
-    # 2. Answer from exactly the retrieved nodes
+    return nodes
+
+
+def generate_answer(
+    session_id: str,
+    query: str,
+    nodes: list[Any],
+    model_id: str | None = None,
+) -> dict[str, Any]:
+    """Synthesize an answer from supplied nodes and derive their citations.
+
+    This operation deliberately does not retrieve: callers can evaluate or
+    filter evidence before passing the exact nodes used for synthesis.
+    Returns {"answer": str, "sources": [{"page": int, "section": str}]}.
+    """
+    model_id = model_id or get_default_model()
+    _configure_llamaindex()
+    cached = rag_indexes.get(session_id, {}).get(model_id)
+    synthesizer = cached[1] if cached is not None else _synthesizer_for(model_id)
+
+    # Answer from exactly the supplied nodes.
     response = synthesizer.synthesize(query, nodes=nodes)
 
     # 3. Citations from the nodes actually used (deduped, order-preserving).
@@ -194,6 +215,19 @@ def query_rag(
             sources.append(source)
 
     return {"answer": str(response.response or "").strip(), "sources": sources}
+
+
+def query_rag(
+    session_id: str,
+    query: str,
+    model_id: str | None = None,
+) -> dict[str, Any]:
+    """Backward-compatible retrieval + synthesis wrapper.
+
+    Returns {"answer": str, "sources": [{"page": int, "section": str}]}.
+    """
+    nodes = retrieve_documents(session_id, query, model_id)
+    return generate_answer(session_id, query, nodes, model_id)
 
 
 def save_uploaded_pdf(upload_file, session_id: str) -> str:

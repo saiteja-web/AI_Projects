@@ -71,6 +71,40 @@ def test_query_returns_answer_and_deduped_sources(monkeypatch):
     ]
 
 
+def test_retrieve_documents_returns_retrieved_nodes(monkeypatch):
+    nodes = [_FakeNode(1, "EXPERIENCE"), _FakeNode(2, "SKILLS")]
+    _patch_pipeline(monkeypatch, retrieved_nodes=nodes)
+
+    result = rag_service.retrieve_documents("s1", "what skills?")
+
+    assert result == nodes
+
+
+def test_generate_answer_uses_supplied_nodes_and_returns_citations(monkeypatch):
+    rag_service.rag_indexes.clear()
+    monkeypatch.setattr(rag_service, "_configure_llamaindex", lambda: None)
+    nodes = [_FakeNode(1, "EXPERIENCE"), _FakeNode(1, "EXPERIENCE")]
+    calls = []
+
+    def synthesize(query, nodes):
+        calls.append((query, nodes))
+        return SimpleNamespace(response="  supported answer  ")
+
+    monkeypatch.setattr(
+        rag_service,
+        "_synthesizer_for",
+        lambda model_id: SimpleNamespace(synthesize=synthesize),
+    )
+
+    result = rag_service.generate_answer("s1", "question", nodes, "m1")
+
+    assert calls == [("question", nodes)]
+    assert result == {
+        "answer": "supported answer",
+        "sources": [{"page": 1, "section": "EXPERIENCE"}],
+    }
+
+
 def test_build_rag_index_rejects_empty_parse(monkeypatch):
     _patch_pipeline(monkeypatch, retrieved_nodes=[])
     monkeypatch.setattr(rag_service, "parse_pdf_to_nodes", lambda p, s: [])

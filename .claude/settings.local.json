@@ -1,7 +1,25 @@
 {
   "permissions": {
     "allow": [
-      "Bash(docker-compose exec *)"
+      "Bash(docker-compose exec *)",
+      "Bash(git *)",
+      "Bash(/Users/saiteja/ZCodeProject/backend/.venv/bin/python *)",
+      "Bash(.venv/bin/pip show *)",
+      "Bash(mkdir -p /tmp/dp_review)",
+      "Bash(cp tests/test_document_processor.py /tmp/dp_review/)",
+      "Bash(touch /tmp/dp_review/__init__.py)",
+      "Bash(PYTHONPATH=/Users/saiteja/ZCodeProject/backend .venv/bin/python -m pytest /tmp/dp_review/test_document_processor.py -v)",
+      "Bash(.venv/bin/python *)",
+      "WebFetch(domain:developers.llamaindex.ai)",
+      "WebSearch",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(/Users/saiteja/ZCodeProject/backend/.venv/bin/pip freeze *)",
+      "Bash(/Users/saiteja/ZCodeProject/backend/.venv/bin/pip uninstall *)",
+      "Bash(/Users/saiteja/ZCodeProject/backend/.venv/bin/pip check *)",
+      "Bash(.venv/bin/pytest -q)",
+      "Bash(.venv/bin/pytest tests/test_tracing.py -q)",
+      "Bash(backend/.venv/bin/python *)",
+      "Bash(docker compose *)"
     ]
   }
 }

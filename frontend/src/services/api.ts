@@ -1,5 +1,12 @@
 import axios from 'axios';
-import type { UploadResponse,ChatHistory,ChatResponse, ModelsResponse } from '../types';
+import type {
+    AgenticChatResponse,
+    ChatHistory,
+    ChatResponse,
+    ModelsResponse,
+    ReviewResumeRequest,
+    UploadResponse,
+} from '../types';
 
 
 // Base URL for backend API
@@ -36,15 +43,51 @@ export async function sendChatMessage(
     });
     return response.data;
 }
+
+// Send a question through the LangGraph Agentic RAG endpoint. This is separate
+// from sendChatMessage so the legacy /api/chat contract stays intact.
+export async function sendAgenticChatMessage(
+    sessionId: string,
+    query: string,
+    modelId?: string,
+    requestId?: string
+): Promise<AgenticChatResponse> {
+    const response = await api.post<AgenticChatResponse>('/api/agentic-chat', {
+        session_id: sessionId,
+        query,
+        model_id: modelId,
+        ...(requestId ? { request_id: requestId } : {}),
+    });
+    return response.data;
+}
+
+export async function getReviewPayload(
+    reviewId: string,
+    sessionId: string,
+    requestId: string
+): Promise<AgenticChatResponse> {
+    const response = await api.get<AgenticChatResponse>(
+        `/api/review/${encodeURIComponent(reviewId)}`,
+        { params: { session_id: sessionId, request_id: requestId } }
+    );
+    return response.data;
+}
+
+export async function resumeReview(
+    request: ReviewResumeRequest
+): Promise<AgenticChatResponse> {
+    const response = await api.post<AgenticChatResponse>('/api/review/resume', request);
+    return response.data;
+}
 // Get chat history for a session
-export async function getChatHistory(sessionId: string): Promise<ChatHistory> {
-    const response = await api.get<ChatHistory>(`/api/history/${sessionId}`);
+export async function getChatHistory(sessionId: string,signal?: AbortSignal): Promise<ChatHistory> {
+    const response = await api.get<ChatHistory>(`/api/history/${sessionId}`,{signal});
     return response.data;
 }
 
 // Get available LLM models
-export async function fetchModels(): Promise<ModelsResponse> {
-    const response = await api.get<ModelsResponse>('/models/');
+export async function fetchModels(signal?: AbortSignal): Promise<ModelsResponse> {
+    const response = await api.get<ModelsResponse>('/models/',{signal:signal});
     return response.data;
 }
 

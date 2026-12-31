@@ -1,14 +1,16 @@
 import {ChatPage} from './ChatPage';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { NotFoundPage } from './NotFoundPage';
 
 export function ChatPageWrapper() {
     const { sessionId } = useParams();
-    const navigate = useNavigate();
-    console.log('sessionId:', sessionId);
-    console.log('Type of sessionId:', typeof sessionId ); // Debugging line
+    
  if(!sessionId||sessionId.trim() === '') {
-            navigate('/404');
-        }
+ return (
+            //    <h1>Chat Page for Session: {sessionId}</h1>
+            <NotFoundPage />
+        );        
+    }
     else{
 
         return (

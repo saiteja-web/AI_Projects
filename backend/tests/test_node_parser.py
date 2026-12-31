@@ -206,3 +206,51 @@ class TestLoadPdfPages:
         assert len(pages) == 1
         assert pages[0].metadata["source"] == "_np_test"
         assert pages[0].metadata["page"] == 0
+
+    def test_individually_positioned_words_extract_as_clean_lines(self, tmp_path):
+        # Google Docs (Skia) exports position every word as its own text
+        # run. pypdf's plain mode emits a newline per run — extraction must
+        # rejoin same-line words with single spaces (layout mode + cleanup).
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        page = writer.pages[0]
+
+        font = DictionaryObject()
+        font[NameObject("/Type")] = NameObject("/Font")
+        font[NameObject("/Subtype")] = NameObject("/Type1")
+        font[NameObject("/BaseFont")] = NameObject("/Courier")
+        fonts = DictionaryObject()
+        fonts[NameObject("/F1")] = font
+        resources = DictionaryObject()
+        resources[NameObject("/Font")] = fonts
+
+        # Courier 12pt = 7.2pt/char; ~20pt gaps read as word separators.
+        # Skia positions each word via a flipped Tm matrix, as in its real
+        # content streams.
+        runs = [
+            (72.0, 700, "SUMMARY"),
+            (142.4, 700, "BUILDING"),
+            (220.0, 700, "A"),
+            (72.0, 670, "BASIC"),
+            (128.0, 670, "RAG"),
+            (169.6, 670, "PIPELINE"),
+        ]
+        ops = "".join(
+            f"BT\n/F1 12 Tf\n1 0 0 -1 {x} {792 - y} Tm\n({word}) Tj\nET\n"
+            for x, y, word in runs
+        )
+        stream = DecodedStreamObject()
+        stream.set_data(ops.encode())
+        page[NameObject("/Contents")] = stream
+        page[NameObject("/Resources")] = resources
+
+        pdf_file = tmp_path / "_skia_style.pdf"
+        with pdf_file.open("wb") as f:
+            writer.write(f)
+
+        pages = node_parser.load_pdf_pages(str(pdf_file))
+        lines = [ln for ln in pages[0].text.splitlines() if ln.strip()]
+        assert lines == ["SUMMARY BUILDING A", "BASIC RAG PIPELINE"]

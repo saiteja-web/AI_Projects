@@ -23,6 +23,10 @@ services:
       - "8001:8001"
     env_file:
       - ./backend/.env
+    environment:
+      # Override .env's localhost: .env targets native runs via the compose port mapping,
+      # but inside the compose network the backend must reach the postgres service directly.
+      DATABASE_URL: postgresql+asyncpg://teja:teja_pass@postgres:5432/doc_chat
     volumes:
       # Hot-reload: local code changes reflect in the container
       - ./backend:/app

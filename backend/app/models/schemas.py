@@ -5,6 +5,7 @@ Think of them as TypeScript interfaces / Java DTOs — they validate and
 shape the JSON that crosses the API boundary.
 """
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -43,9 +44,38 @@ class ChatRequest(BaseModel):
     session_id: UUID
     query: str = Field(min_length=1)  # empty string → 422
     model_id: str | None = None  # Model identifier
+    # Optional idempotency key. The server derives the thread ID from this and
+    # the session; clients never submit a raw LangGraph thread ID.
+    request_id: UUID | None = None
 
 
 class ChatResponse(BaseModel):
     answer: str
     sources: list[dict]
     session_id: UUID
+
+
+class AgenticChatResponse(ChatResponse):
+    status: Literal[
+        "completed",
+        "awaiting_review",
+        "review_approved",
+        "review_rejected",
+        "insufficient_evidence",
+        "failed",
+    ] = "completed"
+    request_id: UUID | None = None
+    review_id: UUID | None = None
+    review_payload: dict | None = None
+
+
+class ReviewResumeRequest(BaseModel):
+    """Local development review decision; not reviewer authentication."""
+
+    model_config = {"extra": "forbid"}
+
+    session_id: UUID
+    request_id: UUID
+    review_id: UUID
+    decision: Literal["approve", "reject"]
+    comment: str = Field(default="", max_length=2000)

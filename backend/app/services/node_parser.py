@@ -1,7 +1,7 @@
 """Section-aware PDF parsing for LlamaIndex RAG indexing.
 
 Converts a PDF into LlamaIndex TextNodes that know where they came from:
-  PDF -> per-page Documents (pypdf)
+  PDF -> per-page Documents (pypdf layout mode + whitespace cleanup)
       -> section grouping (heading heuristics; sections carry across pages)
       -> sentence chunks: N whole sentences per chunk within a section,
          never cut mid-sentence and not constrained by character budget
@@ -28,6 +28,18 @@ _MAX_HEADING_LEN = 60
 # Bullet lines without terminal punctuation merge into the following
 # sentence — accepted trade-off (resume bullets are short).
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
+# Layout-mode extraction pads word gaps to preserve column positions
+# (Google Docs/Skia exports position every word independently). Collapse
+# those runs so text reads as normal prose; keep line structure intact
+# because heading detection works per line.
+_SPACE_RUN = re.compile(r"[ \t]+")
+_BLANK_RUN = re.compile(r"\n{3,}")
+
+
+def _clean_layout_text(text: str) -> str:
+    """Collapse layout-mode column padding; keep the line structure."""
+    lines = (_SPACE_RUN.sub(" ", line).strip() for line in text.splitlines())
+    return _BLANK_RUN.sub("\n\n", "\n".join(lines)).strip()
 
 
 def _is_heading(line: str) -> bool:
@@ -106,15 +118,27 @@ def group_sentences(sentences: list[str], size: int, overlap: int) -> list[str]:
 def load_pdf_pages(pdf_path: str) -> list[Document]:
     """Load a PDF as one Document per page with {source: file stem, page}.
 
-    Page numbers are 0-based, matching the citations the app has always
-    rendered ("p.0" is the first page).
+    Layout mode reconstructs lines from glyph coordinates, so per-word
+    positioned exports (Google Docs/Skia) extract as prose instead of one
+    word per line. Page numbers are 0-based, matching the citations the
+    app has always rendered ("p.0" is the first page).
     """
     reader = PdfReader(pdf_path)
     doc_name = Path(pdf_path).stem
-    return [
-        Document(text=page.extract_text() or "", metadata={"source": doc_name, "page": i})
-        for i, page in enumerate(reader.pages)
-    ]
+    pages: list[Document] = []
+    for i, page in enumerate(reader.pages):
+        # Blank pages can lack /Contents entirely, which layout mode
+        # doesn't tolerate — treat them as empty text.
+        text = ""
+        if page.get_contents() is not None:
+            text = page.extract_text(extraction_mode="layout") or ""
+        pages.append(
+            Document(
+                text=_clean_layout_text(text),
+                metadata={"source": doc_name, "page": i},
+            )
+        )
+    return pages
 
 
 class SectionNodeParser(NodeParser):
